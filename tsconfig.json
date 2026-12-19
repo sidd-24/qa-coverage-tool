@@ -5,8 +5,8 @@
     "strict": true,
     "esModuleInterop": true,
     "types": ["jest"],
-    "rootDir": "./tests/typescript",
+    "rootDir": ".",
     "outDir": "./dist"
   },
-  "include": ["tests/typescript/**/*"]
+  "include": ["src/**/*", "tests/typescript/**/*"]
 }

@@ -1,43 +1,92 @@
+import { AuthService, SESSION_TTL_MS } from "../../src/auth";
 import {
   assertValidToken,
-  buildRegistrationPayload,
-  mockSuccessResponse,
-  mockErrorResponse,
+  assertSuccessResponse,
+  assertErrorResponse,
 } from "./patterns";
 
+const EMAIL = "user@example.com";
+const PASSWORD = "password123";
+
+let now: number;
+let auth: AuthService;
+
+beforeEach(() => {
+  now = 1_700_000_000_000;
+  auth = new AuthService(() => now);
+});
+
+const loginToken = (): string => {
+  auth.register(EMAIL, PASSWORD);
+  return auth.login(EMAIL, PASSWORD).data!.token as string;
+};
+
 describe("Auth Registration — Regression", () => {
-  test("registration payload contains required fields", () => {
-    const payload = buildRegistrationPayload("user@example.com", "password123");
-    expect(payload).toHaveProperty("email");
-    expect(payload).toHaveProperty("password");
+  test("registers a user with email and password", () => {
+    const res = auth.register(EMAIL, PASSWORD);
+    assertSuccessResponse(res, 201);
+    expect(res.data!.email).toBe(EMAIL);
   });
 
   test("rejects password shorter than 8 characters", () => {
-    const password = "abc";
-    expect(password.length).toBeLessThan(8);
+    assertErrorResponse(auth.register(EMAIL, "abc1234"), 400);
+  });
+
+  test("accepts a password of exactly 8 characters", () => {
+    assertSuccessResponse(auth.register(EMAIL, "abcd1234"), 201);
+  });
+
+  test("rejects duplicate email, ignoring case", () => {
+    auth.register(EMAIL, PASSWORD);
+    assertErrorResponse(auth.register(EMAIL.toUpperCase(), "anotherpass1"), 409);
+  });
+
+  test("rejects an invalid email", () => {
+    assertErrorResponse(auth.register("not-an-email", PASSWORD), 400);
   });
 });
 
-describe("Token Validation — Regression", () => {
-  test("valid token passes all checks", () => {
-    assertValidToken("mock-jwt-token-abc123");
+describe("Auth Login — Regression", () => {
+  test("valid credentials return a token", () => {
+    assertValidToken(loginToken());
   });
 
-  test("empty token fails validation", () => {
-    expect(() => assertValidToken("")).toThrow();
+  test("wrong password returns 401", () => {
+    auth.register(EMAIL, PASSWORD);
+    assertErrorResponse(auth.login(EMAIL, "wrongpass123"), 401);
+  });
+
+  test("unknown email returns 401", () => {
+    assertErrorResponse(auth.login("nobody@example.com", PASSWORD), 401);
   });
 });
 
-describe("Response Shapes — Regression", () => {
-  test("success response has correct shape", () => {
-    const res = mockSuccessResponse({ userId: 1 });
-    expect(res.status).toBe(200);
-    expect(res.data).toBeTruthy();
+describe("Sessions — Regression", () => {
+  test("token identifies the logged-in user", () => {
+    const res = auth.currentUser(loginToken());
+    assertSuccessResponse(res);
+    expect(res.data!.email).toBe(EMAIL);
   });
 
-  test("error response carries status and message", () => {
-    const res = mockErrorResponse(401, "Unauthorized");
-    expect(res.status).toBe(401);
-    expect(res.error).toBe("Unauthorized");
+  test("token is still valid just before 24 hours", () => {
+    const token = loginToken();
+    now += SESSION_TTL_MS - 1;
+    assertSuccessResponse(auth.currentUser(token));
+  });
+
+  test("token expires after 24 hours", () => {
+    const token = loginToken();
+    now += SESSION_TTL_MS;
+    assertErrorResponse(auth.currentUser(token), 401);
+  });
+
+  test("logout invalidates the token", () => {
+    const token = loginToken();
+    assertSuccessResponse(auth.logout(token));
+    assertErrorResponse(auth.currentUser(token), 401);
+  });
+
+  test("logout with an unknown token returns 401", () => {
+    assertErrorResponse(auth.logout("not-a-real-token"), 401);
   });
 });

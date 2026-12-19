@@ -15,6 +15,13 @@
     "testEnvironment": "node",
     "testMatch": [
       "**/typescript/**/*.test.ts"
+    ],
+    "testPathIgnorePatterns": [
+      "/node_modules/",
+      "/generated/"
+    ],
+    "collectCoverageFrom": [
+      "src/**/*.ts"
     ]
   }
 }

@@ -60,7 +60,7 @@ def run_coverage_report():
     """Run pytest with coverage and print summary."""
     print("Running tests with coverage...\n")
     result = subprocess.run(
-        ["pytest", "tests/python/", "--cov=tests/python", "--cov-report=term-missing", "-v"],
+        ["pytest", "tests/python/", "--cov=app", "--cov-report=term-missing", "-v"],
         capture_output=False
     )
     return result.returncode

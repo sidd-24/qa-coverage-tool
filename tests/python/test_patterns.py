@@ -13,12 +13,10 @@ def assert_error_response(response: dict, expected_status: int):
     """Pattern: validate an error response shape."""
     assert response["status"] == expected_status
     assert response["error"] is not None
+    assert response["data"] is None
 
-def assert_success_response(response: dict):
+def assert_success_response(response: dict, expected_status: int = 200):
     """Pattern: validate a success response shape."""
-    assert response["status"] == 200
+    assert response["status"] == expected_status
     assert response["data"] is not None
-
-def build_registration_payload(email: str, password: str) -> dict:
-    """Pattern: construct a registration payload."""
-    return {"email": email, "password": password}
+    assert response["error"] is None

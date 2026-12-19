@@ -1,5 +1,6 @@
 // Reusable TypeScript test patterns
 import { expect } from "@jest/globals";
+import { AuthResponse } from "../../src/auth";
 
 export const assertValidToken = (token: string): void => {
   expect(token).toBeDefined();
@@ -7,19 +8,14 @@ export const assertValidToken = (token: string): void => {
   expect(typeof token).toBe("string");
 };
 
-export const buildRegistrationPayload = (email: string, password: string) => ({
-  email,
-  password,
-});
+export const assertSuccessResponse = (res: AuthResponse, status = 200): void => {
+  expect(res.status).toBe(status);
+  expect(res.data).not.toBeNull();
+  expect(res.error).toBeNull();
+};
 
-export const mockSuccessResponse = (data: object) => ({
-  status: 200,
-  data,
-  error: null,
-});
-
-export const mockErrorResponse = (status: number, error: string) => ({
-  status,
-  data: null,
-  error,
-});
+export const assertErrorResponse = (res: AuthResponse, status: number): void => {
+  expect(res.status).toBe(status);
+  expect(res.error).toBeTruthy();
+  expect(res.data).toBeNull();
+};
