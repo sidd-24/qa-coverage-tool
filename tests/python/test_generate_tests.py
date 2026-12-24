@@ -11,18 +11,21 @@ from scripts import generate_tests
 FAKE_REPLY = "```python\ndef test_generated():\n    assert True\n```"
 
 
-@pytest.fixture
-def llm_calls(monkeypatch):
-    """Replace Groq with a fake that records each request and returns FAKE_REPLY."""
-    calls = []
-
+def fake_groq(calls, finish_reason="stop"):
+    """A stand-in for Groq that records each request and returns FAKE_REPLY."""
     def create(**kwargs):
         calls.append(kwargs)
-        message = SimpleNamespace(content=FAKE_REPLY)
-        return SimpleNamespace(choices=[SimpleNamespace(message=message)])
+        choice = SimpleNamespace(message=SimpleNamespace(content=FAKE_REPLY), finish_reason=finish_reason)
+        return SimpleNamespace(choices=[choice])
 
-    fake_client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
-    monkeypatch.setattr(generate_tests, "Groq", lambda api_key: fake_client)
+    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+    return lambda api_key: client
+
+
+@pytest.fixture
+def llm_calls(monkeypatch):
+    calls = []
+    monkeypatch.setattr(generate_tests, "Groq", fake_groq(calls))
     monkeypatch.setattr(generate_tests, "load_dotenv", lambda: None)
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
     return calls
@@ -61,6 +64,24 @@ def test_cli_refuses_to_overwrite_existing_file(llm_calls, feature_file, tmp_pat
 
     assert out.read_text() == "# reviewed by a human\n"
     assert llm_calls == []
+
+
+def test_cut_off_reply_is_not_saved(llm_calls, feature_file, tmp_path, monkeypatch):
+    monkeypatch.setattr(generate_tests, "Groq", fake_groq(llm_calls, finish_reason="length"))
+    out = tmp_path / "test_feature.py"
+
+    with pytest.raises(SystemExit, match="cut off"):
+        generate_tests.main([str(feature_file), "--out", str(out)])
+
+    assert not out.exists()
+
+
+def test_feature_file_is_read_as_utf8(llm_calls, tmp_path):
+    feature = tmp_path / "feature.md"
+    feature.write_text("- Größe prüfen", encoding="utf-8")
+    generate_tests.main([str(feature), "--out", str(tmp_path / "test_feature.py")])
+
+    assert "- Größe prüfen" in llm_calls[0]["messages"][0]["content"]
 
 
 @pytest.mark.parametrize("reply, expected", [

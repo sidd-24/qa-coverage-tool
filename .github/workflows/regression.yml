@@ -74,10 +74,5 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install Python dependencies
-        run: |
-          pip install --upgrade pip
-          pip install -r requirements.txt
-
       - name: Print open coverage gaps
         run: python scripts/coverage_gap_tracker.py open

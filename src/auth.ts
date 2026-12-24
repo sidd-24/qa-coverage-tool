@@ -26,6 +26,9 @@ const failure = (status: number, error: string): AuthResponse => ({
 const hashPassword = (password: string, salt: Buffer): Buffer =>
   pbkdf2Sync(password, salt, 100_000, 64, "sha512");
 
+// stands in for an unknown email, so that login takes as long as with a wrong password
+const UNKNOWN_USER = { salt: randomBytes(16), hash: randomBytes(64) };
+
 export class AuthService {
   private users = new Map<string, { salt: Buffer; hash: Buffer }>();
   private sessions = new Map<string, { email: string; expiresAt: number }>();
@@ -36,7 +39,8 @@ export class AuthService {
   register(email: string, password: string): AuthResponse {
     email = email.trim().toLowerCase();
     if (!email.includes("@")) return failure(400, "Invalid email");
-    if (password.length < MIN_PASSWORD_LENGTH) {
+    // count characters as Python does: .length would count an emoji as two
+    if ([...password].length < MIN_PASSWORD_LENGTH) {
       return failure(400, `Password must be at least ${MIN_PASSWORD_LENGTH} characters`);
     }
     if (this.users.has(email)) return failure(409, "Email already exists");
@@ -48,9 +52,10 @@ export class AuthService {
 
   login(email: string, password: string): AuthResponse {
     email = email.trim().toLowerCase();
-    const user = this.users.get(email);
-    // same answer for unknown email and wrong password, so emails can't be probed
-    if (!user || !timingSafeEqual(user.hash, hashPassword(password, user.salt))) {
+    // same answer and same hashing work for an unknown email and a wrong password,
+    // so neither the reply nor its timing shows which emails exist
+    const user = this.users.get(email) ?? UNKNOWN_USER;
+    if (!timingSafeEqual(user.hash, hashPassword(password, user.salt))) {
       return failure(401, "Invalid credentials");
     }
 
@@ -70,7 +75,9 @@ export class AuthService {
   }
 
   logout(token: string): AuthResponse {
-    if (!this.sessions.delete(token)) return failure(401, "Invalid or expired token");
+    const session = this.currentUser(token);
+    if (session.error) return session;
+    this.sessions.delete(token);
     return success(200, {});
   }
 }

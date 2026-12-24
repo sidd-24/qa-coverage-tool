@@ -22,7 +22,7 @@ def generate_tests_from_feature(feature_path: str, language: str = "python"):
 
     client = Groq(api_key=os.getenv("GROQ_API_KEY"))
 
-    with open(feature_path, "r") as f:
+    with open(feature_path, "r", encoding="utf-8") as f:
         feature_content = f.read()
 
     prompt = f"""
@@ -49,7 +49,10 @@ For TypeScript, use Jest with mock functions.
         max_tokens=8000
     )
 
-    return response.choices[0].message.content
+    choice = response.choices[0]
+    if choice.finish_reason == "length":
+        sys.exit("The reply was cut off at the token limit - split the feature into smaller files")
+    return choice.message.content
 
 def strip_code_fences(text: str) -> str:
     """Keep only the code when the model wraps it in ``` fences despite the prompt."""

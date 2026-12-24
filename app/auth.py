@@ -41,9 +41,10 @@ class AuthService:
 
     def login(self, email: str, password: str) -> dict:
         email = email.strip().lower()
-        user = self._users.get(email)
-        # same answer for unknown email and wrong password, so emails can't be probed
-        if user is None or not hmac.compare_digest(user[1], _hash_password(password, user[0])):
+        # same answer and same hashing work for an unknown email and a wrong password,
+        # so neither the reply nor its timing shows which emails exist
+        salt, stored_hash = self._users.get(email, (b"", b""))
+        if not hmac.compare_digest(stored_hash, _hash_password(password, salt)):
             return _response(401, error="Invalid credentials")
 
         token = secrets.token_urlsafe(32)
@@ -59,6 +60,8 @@ class AuthService:
         return _response(200, data={"email": session[0]})
 
     def logout(self, token: str) -> dict:
-        if self._sessions.pop(token, None) is None:
-            return _response(401, error="Invalid or expired token")
+        session = self.current_user(token)
+        if session["error"]:
+            return session
+        del self._sessions[token]
         return _response(200, data={})

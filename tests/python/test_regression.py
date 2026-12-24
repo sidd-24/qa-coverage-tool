@@ -3,6 +3,7 @@ Regression tests — baseline coverage that must always pass.
 Written by hand: one or more tests per acceptance criterion in
 features/sample_feature.md, run against app/auth.py.
 """
+from app import auth as auth_module
 from app.auth import SESSION_TTL_SECONDS
 
 from test_patterns import (
@@ -23,6 +24,9 @@ class TestAuthRegistration:
 
     def test_password_of_exactly_8_chars_accepted(self, auth):
         assert_success_response(auth.register("edge@example.com", "abcd1234"), 201)
+
+    def test_password_length_counts_an_emoji_as_one_character(self, auth):
+        assert_error_response(auth.register("emoji@example.com", "\U0001F600" * 7), 400)
 
     def test_duplicate_email_rejected(self, auth, registered_user):
         # emails are compared case-insensitively
@@ -46,6 +50,14 @@ class TestAuthLogin:
 
     def test_unknown_email_returns_401(self, auth):
         assert_error_response(auth.login("nobody@example.com", "securepass123"), 401)
+
+    def test_unknown_email_costs_the_same_hashing_work(self, auth, monkeypatch):
+        # without it, a fast reply would reveal that the email is not registered
+        calls = []
+        real_hash = auth_module._hash_password
+        monkeypatch.setattr(auth_module, "_hash_password", lambda *args: calls.append(args) or real_hash(*args))
+        auth.login("nobody@example.com", "securepass123")
+        assert len(calls) == 1
 
 
 class TestAuthSessions:
@@ -73,3 +85,7 @@ class TestAuthSessions:
 
     def test_logout_with_unknown_token_returns_401(self, auth):
         assert_error_response(auth.logout("not-a-real-token"), 401)
+
+    def test_logout_with_expired_token_returns_401(self, auth, auth_token, clock):
+        clock.now += SESSION_TTL_SECONDS
+        assert_error_response(auth.logout(auth_token), 401)

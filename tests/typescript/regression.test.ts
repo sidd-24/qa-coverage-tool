@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { AuthService, SESSION_TTL_MS } from "../../src/auth";
 import {
   assertValidToken,
@@ -36,6 +37,10 @@ describe("Auth Registration — Regression", () => {
     assertSuccessResponse(auth.register(EMAIL, "abcd1234"), 201);
   });
 
+  test("counts an emoji as one password character", () => {
+    assertErrorResponse(auth.register(EMAIL, "\u{1F600}".repeat(7)), 400);
+  });
+
   test("rejects duplicate email, ignoring case", () => {
     auth.register(EMAIL, PASSWORD);
     assertErrorResponse(auth.register(EMAIL.toUpperCase(), "anotherpass1"), 409);
@@ -58,6 +63,14 @@ describe("Auth Login — Regression", () => {
 
   test("unknown email returns 401", () => {
     assertErrorResponse(auth.login("nobody@example.com", PASSWORD), 401);
+  });
+
+  test("unknown email costs the same hashing work", () => {
+    // without it, a fast reply would reveal that the email is not registered
+    const hashing = jest.spyOn(crypto, "pbkdf2Sync");
+    auth.login("nobody@example.com", PASSWORD);
+    expect(hashing).toHaveBeenCalledTimes(1);
+    hashing.mockRestore();
   });
 });
 
@@ -88,5 +101,11 @@ describe("Sessions — Regression", () => {
 
   test("logout with an unknown token returns 401", () => {
     assertErrorResponse(auth.logout("not-a-real-token"), 401);
+  });
+
+  test("logout with an expired token returns 401", () => {
+    const token = loginToken();
+    now += SESSION_TTL_MS;
+    assertErrorResponse(auth.logout(token), 401);
   });
 });

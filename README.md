@@ -1,5 +1,7 @@
 # 🧪 AI-Assisted QA Coverage Analysis & Regression Testing Tool
 
+![Regression Test Suite](https://github.com/sidd-24/qa-coverage-tool/actions/workflows/regression.yml/badge.svg)
+
 > A small QA project: a feature spec, the code that implements it, hand-written regression suites in Python and TypeScript, an LLM script (Groq) that drafts extra tests for review, and a hand-maintained coverage gap list, all run in GitHub Actions.
 
 ---
@@ -63,7 +65,8 @@ qa-coverage-tool/
 │   │   ├── conftest.py             # Shared fixtures (auth service, fake clock, logged-in user)
 │   │   ├── test_patterns.py        # Reusable assertion patterns
 │   │   ├── test_regression.py      # Hand-written regression tests for app/auth.py
-│   │   └── test_generate_tests.py  # Tests for the generator CLI (fake LLM client)
+│   │   ├── test_generate_tests.py  # Tests for the generator CLI (fake LLM client)
+│   │   └── test_gap_tracker.py     # Tests for the gap tracker CLI
 │   └── typescript/
 │       ├── patterns.ts             # Reusable TS assertion patterns
 │       └── regression.test.ts      # Hand-written regression tests for src/auth.ts
@@ -100,7 +103,7 @@ Drop a plain markdown file into `features/` describing what the feature does and
 
 ### 3. Regression Layer Runs
 
-The hand-written `test_regression.py` and `regression.test.ts` form the permanent baseline: at least one test per acceptance criterion, including the edges (a password of exactly 8 characters, a token one second before and exactly at 24 hours). They are never auto-generated.
+The hand-written `test_regression.py` and `regression.test.ts` form the permanent baseline: at least one test per acceptance criterion, including the edges (a password of exactly 8 characters, a token one second before and exactly at 24 hours, logging out with an expired token). They are never auto-generated.
 
 ```bash
 # Python
@@ -122,7 +125,7 @@ python scripts/generate_tests.py features/sample_feature.md --framework jest \
     --out tests/typescript/generated/sample_feature.test.ts
 ```
 
-The script sends the feature description to Groq, strips any markdown code fences from the reply and writes the code to `--out`. It refuses to overwrite an existing file, so a reviewed draft is never replaced by accident.
+The script sends the feature description to Groq, strips any markdown code fences from the reply and writes the code to `--out`. It refuses to overwrite an existing file, so a reviewed draft is never replaced by accident, and it doesn't save a reply that was cut off at the token limit.
 
 The model only sees the feature text, not the code, so a draft is a starting point: review it, point it at `app/auth.py` or `src/auth.ts`, then move it into `tests/python/` or `tests/typescript/` to make it part of the regression run. Until then, anything under a `generated/` folder is skipped by both `pytest` and Jest. No AI-generated tests are committed in this repo yet.
 
@@ -202,31 +205,34 @@ GROQ_API_KEY=your_groq_api_key_here
 
 ## 📊 Sample Output
 
-Python (`pytest --cov=app --cov-report=term-missing`), 14 regression tests plus 7 tests for the generator CLI:
+Python (`pytest --cov=app --cov-report=term-missing`), 17 regression tests, 9 tests for the generator CLI and 7 for the gap tracker CLI:
 
 ```
 tests/python/test_regression.py::TestAuthRegistration::test_register_with_email_and_password PASSED
 tests/python/test_regression.py::TestAuthRegistration::test_password_under_8_chars_rejected PASSED
 tests/python/test_regression.py::TestAuthRegistration::test_password_of_exactly_8_chars_accepted PASSED
+tests/python/test_regression.py::TestAuthRegistration::test_password_length_counts_an_emoji_as_one_character PASSED
 tests/python/test_regression.py::TestAuthRegistration::test_duplicate_email_rejected PASSED
 tests/python/test_regression.py::TestAuthRegistration::test_invalid_email_rejected PASSED
 tests/python/test_regression.py::TestAuthLogin::test_login_with_valid_credentials PASSED
 tests/python/test_regression.py::TestAuthLogin::test_wrong_password_returns_401 PASSED
 tests/python/test_regression.py::TestAuthLogin::test_unknown_email_returns_401 PASSED
+tests/python/test_regression.py::TestAuthLogin::test_unknown_email_costs_the_same_hashing_work PASSED
 tests/python/test_regression.py::TestAuthSessions::test_token_identifies_user PASSED
 tests/python/test_regression.py::TestAuthSessions::test_token_still_valid_just_before_24_hours PASSED
 tests/python/test_regression.py::TestAuthSessions::test_token_expires_after_24_hours PASSED
 tests/python/test_regression.py::TestAuthSessions::test_unknown_token_rejected PASSED
 tests/python/test_regression.py::TestAuthSessions::test_logout_invalidates_token PASSED
 tests/python/test_regression.py::TestAuthSessions::test_logout_with_unknown_token_returns_401 PASSED
+tests/python/test_regression.py::TestAuthSessions::test_logout_with_expired_token_returns_401 PASSED
 
 Name              Stmts   Miss  Cover   Missing
 -----------------------------------------------
 app/__init__.py       0      0   100%
-app/auth.py          45      0   100%
+app/auth.py          47      0   100%
 -----------------------------------------------
-TOTAL                45      0   100%
-21 passed
+TOTAL                47      0   100%
+33 passed
 ```
 
 TypeScript (`npm run test:coverage`):
@@ -235,10 +241,10 @@ TypeScript (`npm run test:coverage`):
 ----------|---------|----------|---------|---------|-------------------
 File      | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s
 ----------|---------|----------|---------|---------|-------------------
-All files |     100 |     90.9 |     100 |     100 |
- auth.ts  |     100 |     90.9 |     100 |     100 | 34
+All files |     100 |     92.3 |     100 |     100 |
+ auth.ts  |     100 |     92.3 |     100 |     100 | 37
 ----------|---------|----------|---------|---------|-------------------
-Tests:       13 passed, 13 total
+Tests:       16 passed, 16 total
 ```
 
 The one uncovered branch is the default real clock (`Date.now`); the tests always inject a fake clock.
@@ -309,4 +315,4 @@ git push  →  GitHub Actions runs everything automatically
 
 ## 📄 License
 
-MIT
+MIT, see [LICENSE](LICENSE).
