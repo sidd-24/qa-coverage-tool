@@ -6,6 +6,8 @@
 
 ---
 
+![Terminal output of the coverage report: 33 tests passed, 100 % line coverage, two open coverage gaps](docs/coverage-report.png)
+
 ## 📌 Project Overview
 
 Manual test writing is slow and rarely keeps pace with feature development. This project takes one feature, user authentication, through a full QA loop:
